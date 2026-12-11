@@ -42,8 +42,8 @@ Each employee has one row per calendar day in `T0` (`2026-01-01` – `2026-06-30
 
 ```python
 by_employee = Window.partitionBy("emp_id").orderBy("event_timestamp")
-last_7  = by_employee.rowsBetween(-6, Window.currentRow)    # today + 6 previous days
-last_30 = by_employee.rowsBetween(-29, Window.currentRow)   # today + 29 previous days
+last_7 = by_employee.rowsBetween(-6, Window.currentRow)  # today + 6 previous days
+last_30 = by_employee.rowsBetween(-29, Window.currentRow)  # today + 29 previous days
 ```
 
 | Feature | Definition | Window | Type |
