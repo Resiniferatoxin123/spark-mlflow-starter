@@ -1,7 +1,5 @@
 # Operations Runbook
 
-> **Instructions:** Keep this runbook updated with verified commands, troubleshooting notes, and port/credential references for operating the local MLOps stack.
-
 ---
 
 ## 1. Prerequisites & First Boot
@@ -103,4 +101,30 @@ make lint
 docker compose logs -f grafana mlflow
 ```
 
-<!-- TODO (Student): Add notes on any port conflicts, Feast S3 registry debugging, or Grafana alert reload steps you encountered. -->
+### 5.1 What each step produces & how long it takes (verified on the real R2 dataset)
+
+| Step | Command | Output | Typical runtime |
+| :--- | :--- | :--- | :---: |
+| Features | `make build-features` | `s3://feast-offline/features/employee_churn_features.parquet`, Feast registry, Redis | ~1–2 min |
+| Training | `make train` | MLflow runs (`logreg`, `lightgbm`) in `corptech-employee-churn`, `@champion` alias if the gate passes | ~4 min (3 min Feast join) |
+| Inference | `make infer` | `data/predictions_T1_normal.parquet`, `data/predictions_T2_drift.parquet` (20,781 rows each) | ~30 s |
+| Monitoring | `make monitor` | `reports/drift_T*.html`, Pushgateway metrics, `drift_runs` rows | ~1 min first run (scores `T0` once), then ~20 s |
+
+`make train` also accepts extra options when run directly, e.g. `--cache-path data/feast_training_frame.parquet` (reuse the Feast training frame) or `--families lightgbm`. `src/04_drift_monitoring.py --no-push` only builds the HTML report.
+
+### 5.2 Troubleshooting notes
+
+- **Windows without GNU `make`:** use `.\scripts\run.ps1 -Task <task>`; it runs the identical `docker compose exec` commands. When calling `docker compose exec ... python /tmp/x.py` from **Git Bash**, set `MSYS_NO_PATHCONV=1`, otherwise Git Bash rewrites `/tmp/...` into a Windows path.
+- **Feast historical retrieval runs out of memory:** the `file` (Dask) offline store joins every entity row with all feature rows of the employee before filtering. Always use `src.common.feast_utils.get_historical_features_chunked()` (already used by training) for large spines.
+- **Feast S3 registry:** `feast -c feature_repo entities list` / `feature-views list` read `s3://feast-offline/registry/registry.db`; if they are empty, rerun `make build-features` (it calls `store.apply(...)`). Inside the container MinIO is `http://minio:9000`, not `localhost`.
+- **`UntrustedTypesFoundException` when logging a model:** MLflow 3 stores scikit-learn models with `skops`. `src/02_train_model.py` passes `skops_trusted_types` derived from the fitted pipeline; keep that when adding new estimators.
+- **`GitPython` "Bad git executable" warning** during training: harmless, the container has no `git` binary (`GIT_PYTHON_REFRESH=quiet` silences it).
+- **Champion gate says "could not be re-scored":** the current champion's signature is incompatible with the new feature frame (e.g. after changing dtypes); the gate then falls back to the metrics stored as version tags.
+- **Monitoring reference cache:** scored `T0` is cached as `data/reference_scored_raw_T0_train_v<version>.parquet`. A new champion version creates a new cache automatically; delete the files to force re-scoring.
+- **Grafana alerts:** rules are provisioned from `infra/grafana/provisioning/alerting/drift_alerts.yml` (evaluated every 10 s) and use `max()` over every batch present in the Pushgateway. To show the healthy state again, remove the drifted group and wait ~30 s:
+  ```bash
+  curl -X DELETE http://localhost:9091/metrics/job/corptech_churn_drift/batch/T2_drift
+  ```
+  After editing provisioning files run `docker compose restart grafana`.
+- **Reset monitoring history:** `docker compose exec -T postgres psql -U mlops -d mlops_monitoring -c "TRUNCATE drift_runs RESTART IDENTITY;"`. Note: the timestamp column of `drift_runs` is `evaluated_at` (the query in `SANITY_CHECKS.md` uses `created_at`, which does not exist).
+- **Port conflicts:** change the host ports in `.env` (`POSTGRES_PORT`, `MLFLOW_PORT`, `GRAFANA_PORT`, ...). Containers always talk to each other on the internal ports (`postgres:5432`, `mlflow:5000`, `pushgateway:9091`).

@@ -41,7 +41,7 @@ spark-mlflow-starter/
 │   └── grafana/                  # Provisioned datasources, alert rules, and dashboard
 ├── feature_repo/
 │   ├── feature_store.yaml        # MinIO S3 offline + Redis online configuration
-│   └── features.py               # TODO (Milestone 1): Entity, FileSource, FeatureView
+│   └── features.py               # Milestone 1: Entity, FileSource, FeatureView
 ├── scripts/
 │   ├── download_data.py          # Manifest-driven Cloudflare R2 & SHA-256 dataset downloader
 │   ├── download_data.sh          # macOS / Linux / Git Bash downloader wrapper
@@ -49,22 +49,27 @@ spark-mlflow-starter/
 │   ├── seed_data.py              # Builds T0/T1/T2 Parquets (R2 landing-first or --synthetic)
 │   └── run.ps1                   # Windows PowerShell equivalent of Makefile targets
 ├── src/
-│   ├── common/                   # Shared `Settings` constants and S3A-ready `SparkSession`
-│   ├── 01_build_features.py      # TODO (Milestone 1): PySpark Window features + Feast sync
-│   ├── 02_train_model.py         # TODO (Milestone 2): Feast join, temporal split, MLflow @champion
-│   ├── 03_batch_inference.py     # TODO (Milestone 3): Decoupled inference via models:/...@champion
-│   └── 04_drift_monitoring.py    # TODO (Milestone 4): Evidently AI -> Pushgateway & Postgres
+│   ├── common/                   # Settings, SparkSession, shared feature windows, Feast & modeling helpers
+│   ├── 01_build_features.py      # Milestone 1: PySpark Window features + Feast sync
+│   ├── 02_train_model.py         # Milestone 2: Feast join, temporal split, MLflow @champion gate
+│   ├── 03_batch_inference.py     # Milestone 3: Decoupled inference via models:/...@champion
+│   └── 04_drift_monitoring.py    # Milestone 4: Evidently AI -> Pushgateway & Postgres
 ├── notebooks/
-│   └── sandbox.ipynb             # Starter notebook for Milestone 2 experimentation
+│   └── sandbox.ipynb             # Milestone 2: Logistic Regression vs LightGBM comparison
 ├── tests/
 │   ├── test_download_data.py     # Verifies R2 manifest download, SHA-256 & endpoint overrides
 │   ├── test_seed_data.py         # Verifies T0/T1/T2 schemas, split boundaries, and drift injection
-│   └── test_infra_config.py      # Verifies Feast, Prometheus, Grafana provisioning & skeletons
+│   ├── test_infra_config.py      # Verifies Feast, Prometheus, Grafana provisioning
+│   ├── test_build_features.py    # Milestone 1: leak-free rolling windows & Feast definitions
+│   ├── test_modeling.py          # Milestone 2: temporal split, business profit, champion gate
+│   ├── test_batch_inference.py   # Milestone 3: signature-driven decoupled scoring
+│   └── test_drift_monitoring.py  # Milestone 4: Evidently parsing, drift rule, Prometheus metrics
 └── docs/
     ├── STUDENT_ASSIGNMENT.md     # Problem statement, 10-dataset R2 landing table & data dictionary
     ├── SANITY_CHECKS.md          # Checkpoints & expected numbers for Setup and Milestones 1–4
-    ├── architecture.md
-    └── runbook.md
+    ├── architecture.md           # Design, model comparison, drift diagnosis & Grafana screenshots
+    ├── runbook.md                # Operations & troubleshooting
+    └── images/                   # Grafana & MLflow evidence screenshots
 ```
 
 ---
