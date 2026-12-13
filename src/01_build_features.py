@@ -20,7 +20,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import pandas as pd
-from pyspark.sql import DataFrame, SparkSession, Window
+from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
 from feature_repo.features import (
@@ -35,11 +35,11 @@ from feature_repo.features import (
 )
 from src.common.config import Settings
 from src.common.feast_utils import get_historical_features_chunked
+from src.common.feature_engineering import (
+    ROLLING_FEATURE_NAMES,
+    add_rolling_features,
+)
 from src.common.spark_session import get_spark_session
-
-OVERTIME_HOURS_THRESHOLD = 9.0
-WINDOW_7D_ROWS = 7
-WINDOW_30D_ROWS = 30
 
 OUTPUT_COLUMNS: list[str] = [ENTITY_KEY, TIMESTAMP_FIELD, *ALL_FEATURES, CREATED_TIMESTAMP_FIELD]
 
@@ -49,20 +49,13 @@ def compute_rolling_features(df: DataFrame) -> DataFrame:
 
     Each employee has one row per calendar day. The windows are ordered by
     `event_timestamp` and bounded by the current row, so day `t` only sees days `<= t`.
-    The first days of an employee use a shorter (partial) window.
+    The first days of an employee use a shorter (partial) window. The window logic lives in
+    `src.common.feature_engineering` so batch inference reuses the identical definition.
     """
-    by_employee = Window.partitionBy(ENTITY_KEY).orderBy(TIMESTAMP_FIELD)
-    last_7 = by_employee.rowsBetween(-(WINDOW_7D_ROWS - 1), Window.currentRow)
-    last_30 = by_employee.rowsBetween(-(WINDOW_30D_ROWS - 1), Window.currentRow)
-
-    is_overtime = F.when(F.col("daily_hours") > OVERTIME_HOURS_THRESHOLD, 1).otherwise(0)
-
+    if tuple(ROLLING_FEATURES) != ROLLING_FEATURE_NAMES:
+        raise RuntimeError("Feast ROLLING_FEATURES and shared feature logic are out of sync.")
     return (
-        df.withColumn("avg_daily_hours_7d", F.avg("daily_hours").over(last_7))
-        .withColumn("avg_daily_hours_30d", F.avg("daily_hours").over(last_30))
-        .withColumn("overtime_days_7d", F.sum(is_overtime).over(last_7).cast("long"))
-        .withColumn("weekend_work_days_30d", F.sum("is_weekend_work").over(last_30).cast("long"))
-        .withColumn("avg_billable_ratio_30d", F.avg("billable_ratio").over(last_30))
+        add_rolling_features(df)
         .withColumn(CREATED_TIMESTAMP_FIELD, F.current_timestamp())
         .select(*OUTPUT_COLUMNS)
     )
